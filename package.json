@@ -1,0 +1,9 @@
+{
+  "name": "opencli-plugin-gong",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Gong.io CLI — list calls, view transcripts, search, and browse companies via Chrome session",
+  "peerDependencies": {
+    "@jackwener/opencli": ">=1.5.0"
+  }
+}

@@ -1,0 +1,183 @@
+const DEFAULT_BASE_URL = "https://us-40079.app.gong.io";
+const DEFAULT_WORKSPACE_ID = "217247743825799561";
+function getGongBaseUrl() {
+  return process.env.GONG_BASE_URL?.trim().replace(/\/+$/, "") || DEFAULT_BASE_URL;
+}
+function getWorkspaceId() {
+  return process.env.GONG_WORKSPACE_ID?.trim() || DEFAULT_WORKSPACE_ID;
+}
+function gongUrl(path, extraParams) {
+  const base = getGongBaseUrl();
+  const wsId = getWorkspaceId();
+  const url = new URL(path, base);
+  url.searchParams.set("workspace-id", wsId);
+  if (extraParams) {
+    for (const [k, v] of Object.entries(extraParams)) {
+      url.searchParams.set(k, v);
+    }
+  }
+  return url.toString();
+}
+async function gotoGong(page, path, extraParams) {
+  const url = gongUrl(path, extraParams);
+  await page.goto(url, { waitUntil: "load" });
+  await page.wait(5);
+}
+async function isLoginRequired(page) {
+  return page.evaluate(`(function() {
+    var url = window.location.href;
+    return url.includes('/welcome') || url.includes('/login') || url.includes('/sso');
+  })()`);
+}
+async function gongApiFetch(page, path, options = {}) {
+  const wsId = getWorkspaceId();
+  const method = options.method || "GET";
+  const qp = { "workspace-id": wsId, ...options.queryParams };
+  const qs = Object.entries(qp).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
+  const url = `${path}?${qs}`;
+
+  // Ensure we're on a gong.io page before making API calls
+  const currentUrl = await page.evaluate(`window.location.hostname`);
+  if (!currentUrl || !currentUrl.includes("gong.io")) {
+    throw new Error("Not on Gong domain. Navigation may have failed.");
+  }
+
+  // Escape body as a JSON string literal safe for embedding in evaluate()
+  const bodyLiteral = options.body
+    ? "'" + JSON.stringify(options.body).replace(/\\/g, "\\\\").replace(/'/g, "\\'") + "'"
+    : "undefined";
+
+  const result = await page.evaluate(`(async function() {
+    try {
+      var rtknRes = await fetch('/ajax/common/rtkn', { credentials: 'include' });
+      var rtkn = await rtknRes.json();
+      var headers = {
+        'x-requested-with': 'XMLHttpRequest',
+        'content-type': 'application/json'
+      };
+      headers[rtkn.headerName] = rtkn.token;
+
+      var res = await fetch('${url}', {
+        method: '${method}',
+        credentials: 'include',
+        headers: headers,
+        body: ${bodyLiteral}
+      });
+
+      if (!res.ok) {
+        return { __error: true, status: res.status, message: 'HTTP ' + res.status };
+      }
+
+      return await res.json();
+    } catch (e) {
+      return { __error: true, status: 0, message: e.message || String(e) };
+    }
+  })()`);
+
+  if (result && result.__error) {
+    if (result.status === 401 || result.status === 403) {
+      throw new GongAuthError();
+    }
+    throw new Error(`Gong API error: ${result.message}`);
+  }
+
+  return result;
+}
+async function fetchCallList(page, searchFilters = [], pageSize = 20, offset = 0) {
+  const callsSearchJson = JSON.stringify({
+    search: { type: "And", filters: searchFilters },
+  });
+  const data = await gongApiFetch(page, "/conversations/ajax/results", {
+    method: "POST",
+    body: { pageSize, callsOffset: offset, callsSearchJson },
+  });
+  const items = data.callItemsStream || data.items || [];
+  return { items, total: data.numOfTotalItemsThatPassedFilter || items.length };
+}
+async function fetchTranscript(page, callId) {
+  return gongApiFetch(page, "/call/detailed-transcript", {
+    method: "GET",
+    queryParams: { "call-id": callId },
+  });
+}
+class GongAuthError extends Error {
+  code = "AUTH_REQUIRED";
+  exitCode = 77;
+  hint;
+  constructor(hint) {
+    super("Gong requires authentication. Please sign into Gong in Chrome first.");
+    this.name = "GongAuthError";
+    this.hint = hint || "Sign into Gong at app.gong.io in your Chrome browser.";
+  }
+}
+class GongEmptyError extends Error {
+  code = "EMPTY_RESULT";
+  exitCode = 66;
+  hint;
+  constructor(context, hint) {
+    super(`No results: ${context}`);
+    this.name = "GongEmptyError";
+    this.hint = hint || "Check your Gong access and try again.";
+  }
+}
+function callUrl(callId) {
+  return `${getGongBaseUrl()}/call?id=${callId}&workspace-id=${getWorkspaceId()}`;
+}
+function formatDuration(seconds) {
+  if (!seconds || seconds <= 0) return "";
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  if (h > 0) return `${h}h ${m}m`;
+  const s = Math.floor(seconds % 60);
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+function formatDate(dateStr) {
+  if (!dateStr) return "";
+  try {
+    const d = new Date(dateStr.replace(/\//g, "-"));
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  } catch {
+    return dateStr;
+  }
+}
+function getAccountName(crmData) {
+  if (!crmData?.accounts?.length) return "";
+  return crmData.accounts[0].name || "";
+}
+function getDealName(crmData) {
+  if (!crmData?.accounts?.length) return "";
+  for (const acct of crmData.accounts) {
+    if (acct.opportunities?.length) {
+      return acct.opportunities[0].name || "";
+    }
+  }
+  return "";
+}
+function getPrimaryParticipant(participants) {
+  if (!participants?.length) return "";
+  const external = participants.find((p) => p.affiliation === "NON_COMPANY");
+  const p = external || participants[0];
+  const extra = participants.filter((pp) => pp.affiliation === "NON_COMPANY").length;
+  let name = p.name || "";
+  if (extra > 1) name += ` +${extra - 1}`;
+  return name;
+}
+export {
+  GongAuthError,
+  GongEmptyError,
+  callUrl,
+  fetchCallList,
+  fetchTranscript,
+  formatDate,
+  formatDuration,
+  getAccountName,
+  getDealName,
+  getGongBaseUrl,
+  getPrimaryParticipant,
+  getWorkspaceId,
+  gongApiFetch,
+  gongUrl,
+  gotoGong,
+  isLoginRequired
+};

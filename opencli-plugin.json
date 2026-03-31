@@ -1,0 +1,6 @@
+{
+  "name": "gong",
+  "version": "0.1.0",
+  "description": "Gong.io CLI — list calls, view transcripts, search, and browse companies via Chrome session",
+  "opencli": ">=1.5.0"
+}
