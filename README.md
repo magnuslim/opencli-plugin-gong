@@ -11,15 +11,17 @@ Gong.io CLI adapter for [opencli](https://github.com/jackwener/opencli). Reuses 
 ## Install
 
 ```bash
-opencli plugin install file:///Users/wh.lin/projects/opencli-plugin-gong
+opencli plugin install github:<user>/opencli-plugin-gong
 ```
 
-## Environment Variables (Optional)
+## Environment Variables (Required)
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `GONG_BASE_URL` | `https://us-40079.app.gong.io` | Your Gong instance URL |
-| `GONG_WORKSPACE_ID` | `217247743825799561` | Your Gong workspace ID |
+```bash
+export GONG_BASE_URL=https://us-XXXXX.app.gong.io   # Your Gong instance URL
+export GONG_WORKSPACE_ID=123456789                    # Your Gong workspace ID
+```
+
+You can find these values from any Gong page URL: `https://us-XXXXX.app.gong.io/...?workspace-id=123456789`
 
 ## Commands
 
@@ -54,7 +56,7 @@ Each command navigates to the relevant Gong page using your Chrome browser sessi
 
 ```bash
 # Install locally (symlinked)
-opencli plugin install file:///Users/wh.lin/projects/opencli-plugin-gong
+opencli plugin install file:///path/to/opencli-plugin-gong
 
 # Verify
 opencli list | grep gong

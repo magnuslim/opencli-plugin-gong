@@ -1,10 +1,12 @@
-const DEFAULT_BASE_URL = "https://us-40079.app.gong.io";
-const DEFAULT_WORKSPACE_ID = "217247743825799561";
 function getGongBaseUrl() {
-  return process.env.GONG_BASE_URL?.trim().replace(/\/+$/, "") || DEFAULT_BASE_URL;
+  const url = process.env.GONG_BASE_URL?.trim().replace(/\/+$/, "");
+  if (!url) throw new Error("GONG_BASE_URL environment variable is required (e.g. https://us-XXXXX.app.gong.io)");
+  return url;
 }
 function getWorkspaceId() {
-  return process.env.GONG_WORKSPACE_ID?.trim() || DEFAULT_WORKSPACE_ID;
+  const id = process.env.GONG_WORKSPACE_ID?.trim();
+  if (!id) throw new Error("GONG_WORKSPACE_ID environment variable is required");
+  return id;
 }
 function gongUrl(path, extraParams) {
   const base = getGongBaseUrl();
