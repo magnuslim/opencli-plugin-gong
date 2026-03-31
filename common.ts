@@ -6,19 +6,61 @@
  *   2. Fetch CSRF token from /ajax/common/rtkn
  *   3. Call Gong internal APIs directly via page.evaluate(fetch(...))
  *
- * Gong domain is configurable via GONG_BASE_URL env var.
- * Default: https://us-40079.app.gong.io
+ * Configuration: ~/.opencli/gong.env (env vars override file values)
  */
 
+import { readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+
+const ENV_FILE = join(homedir(), '.opencli', 'gong.env');
+
+function parseDotEnv(content: string): Record<string, string> {
+  return Object.fromEntries(
+    content
+      .split(/\r?\n/)
+      .map(line => line.trim())
+      .filter(line => line && !line.startsWith('#') && line.includes('='))
+      .map(line => {
+        const i = line.indexOf('=');
+        return [line.slice(0, i).trim(), line.slice(i + 1).trim()];
+      }),
+  );
+}
+
+let _fileEnv: Record<string, string> | null = null;
+
+function fileEnv(): Record<string, string> {
+  if (_fileEnv) return _fileEnv;
+  _fileEnv = existsSync(ENV_FILE) ? parseDotEnv(readFileSync(ENV_FILE, 'utf-8')) : {};
+  return _fileEnv;
+}
+
+function resolve(key: string): string {
+  return process.env[key]?.trim() || fileEnv()[key]?.trim() || '';
+}
+
 export function getGongBaseUrl(): string {
-  const url = process.env.GONG_BASE_URL?.trim().replace(/\/+$/, '');
-  if (!url) throw new Error('GONG_BASE_URL environment variable is required (e.g. https://us-XXXXX.app.gong.io)');
+  const url = resolve('GONG_BASE_URL').replace(/\/+$/, '');
+  if (!url) {
+    throw new Error(
+      `GONG_BASE_URL is not configured.\n` +
+      `Create ${ENV_FILE} with:\n\n` +
+      `  GONG_BASE_URL=https://us-XXXXX.app.gong.io\n` +
+      `  GONG_WORKSPACE_ID=YOUR_WORKSPACE_ID\n`
+    );
+  }
   return url;
 }
 
 export function getWorkspaceId(): string {
-  const id = process.env.GONG_WORKSPACE_ID?.trim();
-  if (!id) throw new Error('GONG_WORKSPACE_ID environment variable is required');
+  const id = resolve('GONG_WORKSPACE_ID');
+  if (!id) {
+    throw new Error(
+      `GONG_WORKSPACE_ID is not configured.\n` +
+      `Add it to ${ENV_FILE} or set it as an environment variable.`
+    );
+  }
   return id;
 }
 
