@@ -56,6 +56,13 @@ Each command navigates to the relevant Gong page using your Chrome browser sessi
 - **Permission-aware** — you only see what your Gong account has access to
 - **Multi-user friendly** — each person uses their own Chrome profile
 
+## AI Agent Setup
+
+A skill file at `skills/gong.md` teaches Claude Code and Codex how to use `opencli gong`. Copy it to the appropriate location for each agent:
+
+- **Claude Code** — copy to `~/.claude/skills/gong/SKILL.md`
+- **Codex** — append to `~/.codex/instructions.md`
+
 ## Development
 
 ```bash
