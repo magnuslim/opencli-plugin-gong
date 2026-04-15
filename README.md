@@ -11,7 +11,7 @@ Gong.io CLI adapter for [opencli](https://github.com/jackwener/opencli). Reuses 
 ## Install
 
 ```bash
-opencli plugin install github:<user>/opencli-plugin-gong
+opencli plugin install github:magnuslim/opencli-plugin-gong
 ```
 
 ## Configuration
